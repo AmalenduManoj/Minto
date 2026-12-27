@@ -362,7 +362,7 @@ pub fn query_bootstrap_for_date(
 
     Ok(BootstrapData {
         categories: list_categories(conn)?,
-        recent_expenses: list_recent_expenses(conn, 50)?,
+        recent_expenses: list_recent_expenses(conn, 200)?,
         today_total_minor: sum_between(conn, &today_str, &today_str)?,
         week_total_minor: sum_between(conn, &week_start, &today_str)?,
         month_total_minor: sum_between(conn, &month_start, &today_str)?,

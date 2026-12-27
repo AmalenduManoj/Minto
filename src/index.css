@@ -11,6 +11,18 @@
   --ink-secondary: #52635a;
   --accent-mint: #0f7b55;
   --accent-mint-soft: #ddf3ea;
+  --wheel-fade-top: linear-gradient(
+    180deg,
+    #f6f8f6 6%,
+    rgba(246, 248, 246, 0.76) 58%,
+    rgba(246, 248, 246, 0) 100%
+  );
+  --wheel-fade-bottom: linear-gradient(
+    0deg,
+    #f6f8f6 6%,
+    rgba(246, 248, 246, 0.76) 58%,
+    rgba(246, 248, 246, 0) 100%
+  );
 }
 
 .dark {
@@ -22,6 +34,18 @@
   --ink-secondary: #8fa398;
   --accent-mint: #2cc48d;
   --accent-mint-soft: #153529;
+  --wheel-fade-top: linear-gradient(
+    180deg,
+    #0d1411 6%,
+    rgba(13, 20, 17, 0.8) 58%,
+    rgba(13, 20, 17, 0) 100%
+  );
+  --wheel-fade-bottom: linear-gradient(
+    0deg,
+    #0d1411 6%,
+    rgba(13, 20, 17, 0.8) 58%,
+    rgba(13, 20, 17, 0) 100%
+  );
 }
 
 html,
@@ -44,4 +68,80 @@ body,
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes minto-badge-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.78) translateY(8px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.04) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes minto-stroke-draw {
+  0% {
+    stroke-dashoffset: 1400;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes minto-dot-pop {
+  0%,
+  45% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.minto-splash-badge {
+  animation: minto-badge-enter 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.minto-splash-stroke {
+  stroke-dasharray: 1400;
+  stroke-dashoffset: 1400;
+  animation: minto-stroke-draw 620ms cubic-bezier(0.33, 1, 0.68, 1) 90ms
+    forwards;
+}
+
+.minto-splash-dot {
+  transform-origin: 512px 704px;
+  animation: minto-dot-pop 640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .minto-splash-badge,
+  .minto-splash-stroke,
+  .minto-splash-dot {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: none;
+  }
 }
