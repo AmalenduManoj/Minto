@@ -87,6 +87,7 @@ pub struct TrendPoint {
     pub date: String,
     pub label: String,
     pub total_minor: i64,
+    pub by_category: HashMap<i64, i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -612,23 +613,32 @@ pub fn query_analytics_for_date(
 
     let mut trend_stmt = conn
         .prepare(
-            "SELECT spent_at, SUM(amount_minor)
+            "SELECT spent_at, category_id, SUM(amount_minor)
              FROM expenses
              WHERE spent_at >= ?1 AND spent_at <= ?2
-             GROUP BY spent_at",
+             GROUP BY spent_at, category_id",
         )
         .map_err(|err| err.to_string())?;
 
     let mut totals_by_day: HashMap<String, i64> = HashMap::new();
+    let mut cat_totals_by_day: HashMap<String, HashMap<i64, i64>> = HashMap::new();
     let trend_rows = trend_stmt
         .query_map(params![trend_start_str, today_str], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
         })
         .map_err(|err| err.to_string())?;
 
     for row in trend_rows {
-        let (date_key, day_sum) = row.map_err(|err| err.to_string())?;
-        totals_by_day.insert(date_key, day_sum);
+        let (date_key, cat_id, cat_day_sum) = row.map_err(|err| err.to_string())?;
+        *totals_by_day.entry(date_key.clone()).or_insert(0) += cat_day_sum;
+        cat_totals_by_day
+            .entry(date_key)
+            .or_default()
+            .insert(cat_id, cat_day_sum);
     }
 
     let mut trend = Vec::with_capacity(trend_days as usize);
@@ -641,10 +651,12 @@ pub fn query_analytics_for_date(
             day.format("%d %b").to_string()
         };
         let day_total = totals_by_day.get(&date_str).copied().unwrap_or(0);
+        let day_by_cat = cat_totals_by_day.remove(&date_str).unwrap_or_default();
         trend.push(TrendPoint {
             date: date_str,
             label,
             total_minor: day_total,
+            by_category: day_by_cat,
         });
     }
 
@@ -889,6 +901,10 @@ mod tests {
         assert_eq!(daily.total_minor, 25_050);
         assert_eq!(daily.expense_count, 1);
         assert_eq!(daily.trend.len(), 7);
+        assert_eq!(
+            daily.trend.last().unwrap().by_category.get(&food_id).copied(),
+            Some(25_050)
+        );
 
         let weekly = query_analytics_for_date(&conn, "weekly", fixed_day).unwrap();
         assert_eq!(weekly.total_minor, 35_050);

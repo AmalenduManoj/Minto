@@ -77,9 +77,9 @@
             };
             ndkVersion = "27.0.12077973";
             androidComposition = pkgsAndroid.androidenv.composeAndroidPackages {
-              buildToolsVersions = [ "34.0.0" "35.0.0" ];
-              platformVersions = [ "34" "35" ];
-              abiVersions = [ "arm64-v8a" "x86_64" ];
+              buildToolsVersions = [ "36.0.0" ];
+              platformVersions = [ "36" ];
+              abiVersions = [ "arm64-v8a" ];
               includeNDK = true;
               ndkVersions = [ ndkVersion ];
             };
@@ -87,7 +87,7 @@
           in
           pkgsAndroid.mkShell {
             nativeBuildInputs = commonNativeTools ++ [
-              pkgsAndroid.jdk17
+              pkgsAndroid.jdk21
               pkgsAndroid.rustup
               androidSdk
             ];
@@ -96,9 +96,10 @@
 
             shellHook = ''
               ${gtkEnvHook}
-              export JAVA_HOME="${pkgsAndroid.jdk17.home}"
+              export JAVA_HOME="${pkgsAndroid.jdk21.home}"
               export ANDROID_HOME="${androidSdk}/libexec/android-sdk"
               export NDK_HOME="$ANDROID_HOME/ndk/${ndkVersion}"
+              export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=$ANDROID_HOME/build-tools/36.0.0/aapt2"
               echo "📱 Minto Android dev shell ready"
               echo "   ANDROID_HOME=$ANDROID_HOME"
               echo "   NDK_HOME=$NDK_HOME"

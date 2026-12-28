@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Clock, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Check, Clock, Layers, Trash2 } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -18,11 +18,13 @@ import {
 import type {
   AnalyticsData,
   AnalyticsPeriod,
+  Category,
   ExpenseWithCategory,
 } from "../types";
 
 interface AnalyticsProps {
   currency: string;
+  categories: Category[];
   recentExpenses: ExpenseWithCategory[];
   onDataChanged: () => Promise<void>;
 }
@@ -52,12 +54,15 @@ function formatExpenseTimestamp(spentAt: string, createdAt: string): string {
 
 export function Analytics({
   currency,
+  categories,
   recentExpenses,
   onDataChanged,
 }: AnalyticsProps) {
   const [view, setView] = useState<AnalyticsTab>("overview");
   const [period, setPeriod] = useState<AnalyticsPeriod>("weekly");
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [selectedCatIds, setSelectedCatIds] = useState<number[]>([]);
+  const [didInitSelection, setDidInitSelection] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -66,7 +71,20 @@ export function Analytics({
       try {
         setError(null);
         const res = await getAnalytics(period);
-        if (active) setAnalytics(res);
+        if (!active) return;
+        setAnalytics(res);
+
+        // On initial open, pre-select the top 2 active categories (or first 2 categories)
+        if (!didInitSelection) {
+          if (res.byCategory.length > 0) {
+            setSelectedCatIds(
+              res.byCategory.slice(0, 2).map((c) => c.categoryId),
+            );
+          } else if (categories.length > 0) {
+            setSelectedCatIds(categories.slice(0, 2).map((c) => c.id));
+          }
+          setDidInitSelection(true);
+        }
       } catch (err) {
         if (active) setError(String(err));
       }
@@ -75,7 +93,67 @@ export function Analytics({
     return () => {
       active = false;
     };
-  }, [period, recentExpenses]);
+  }, [categories, didInitSelection, period, recentExpenses]);
+
+  function toggleCombinedCategory(id: number) {
+    setSelectedCatIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  }
+
+  function selectAllCategories() {
+    setSelectedCatIds(categories.map((c) => c.id));
+  }
+
+  function clearSelectedCategories() {
+    setSelectedCatIds([]);
+  }
+
+  const selectedCategories = useMemo(
+    () => categories.filter((c) => selectedCatIds.includes(c.id)),
+    [categories, selectedCatIds],
+  );
+
+  // Combined totals for the selected categories in the active period
+  const combinedStats = useMemo(() => {
+    if (!analytics || selectedCatIds.length === 0) {
+      return { totalMinor: 0, expenseCount: 0, sharePercent: 0 };
+    }
+    const matching = analytics.byCategory.filter((c) =>
+      selectedCatIds.includes(c.categoryId),
+    );
+    const totalMinor = matching.reduce((acc, c) => acc + c.totalMinor, 0);
+    const expenseCount = matching.reduce((acc, c) => acc + c.expenseCount, 0);
+    const sharePercent =
+      analytics.totalMinor > 0
+        ? Math.round((totalMinor / analytics.totalMinor) * 1000) / 10
+        : 0;
+    return { totalMinor, expenseCount, sharePercent };
+  }, [analytics, selectedCatIds]);
+
+  // Build Recharts rows for the combined stacked bar chart
+  const combinedChartData = useMemo(() => {
+    if (!analytics) return [];
+    return analytics.trend.map((pt) => {
+      const row: Record<string, string | number> = {
+        date: pt.date,
+        label: pt.label,
+      };
+      let combinedDayTotal = 0;
+      for (const cat of selectedCategories) {
+        const val = pt.byCategory?.[String(cat.id)] ?? 0;
+        row[`cat_${cat.id}`] = val;
+        combinedDayTotal += val;
+      }
+      row.combinedTotal = combinedDayTotal;
+      return row;
+    });
+  }, [analytics, selectedCategories]);
+
+  const hasCombinedActivity = useMemo(
+    () => combinedChartData.some((row) => Number(row.combinedTotal) > 0),
+    [combinedChartData],
+  );
 
   async function handleDelete(id: number) {
     try {
@@ -234,7 +312,7 @@ export function Analytics({
             </div>
           </section>
 
-          {/* Spending Trend Chart */}
+          {/* Overall Spending Trend Chart */}
           <section
             className="p-4 rounded-2xl border space-y-3"
             style={{
@@ -307,6 +385,205 @@ export function Analytics({
                   }}
                 >
                   Add expenses to see your spending trend over time.
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Combine 1 or More Categories Chart Section */}
+          <section
+            className="p-4 rounded-2xl border space-y-3.5"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-rule)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Layers
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: "var(--accent-mint)" }}
+                />
+                <h2 className="text-sm font-medium">Combine categories</h2>
+              </div>
+              <div className="flex items-center gap-2 text-[11px]">
+                <button
+                  type="button"
+                  onClick={selectAllCategories}
+                  className="hover:underline cursor-pointer"
+                  style={{ color: "var(--accent-mint)" }}
+                >
+                  All
+                </button>
+                <span style={{ color: "var(--border-rule)" }}>|</span>
+                <button
+                  type="button"
+                  onClick={clearSelectedCategories}
+                  className="hover:underline cursor-pointer"
+                  style={{ color: "var(--ink-secondary)" }}
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            {/* Multi-select Category Pills */}
+            <div className="flex flex-wrap gap-1.5">
+              {categories.map((cat) => {
+                const active = selectedCatIds.includes(cat.id);
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleCombinedCategory(cat.id)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+                    style={{
+                      backgroundColor: active
+                        ? "var(--accent-mint-soft)"
+                        : "var(--bg-subtle)",
+                      borderColor: active
+                        ? cat.color
+                        : "var(--border-rule)",
+                      color: active
+                        ? "var(--ink-primary)"
+                        : "var(--ink-secondary)",
+                    }}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: cat.color }}
+                    />
+                    <span>{cat.name}</span>
+                    {active && (
+                      <Check
+                        className="w-3 h-3 shrink-0"
+                        style={{ color: cat.color }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Combined Total Summary */}
+            <div
+              className="flex items-baseline justify-between px-3.5 py-2.5 rounded-xl border"
+              style={{
+                backgroundColor: "var(--bg-subtle)",
+                borderColor: "var(--border-rule)",
+              }}
+            >
+              <div>
+                <p
+                  className="text-[11px]"
+                  style={{ color: "var(--ink-secondary)" }}
+                >
+                  {selectedCategories.length === 0
+                    ? "Select 1 or more categories above"
+                    : selectedCategories.length === 1
+                      ? `${selectedCategories[0].name} (${activeTab.label.toLowerCase()})`
+                      : `${selectedCategories.length} categories combined`}
+                </p>
+                <p className="text-xl font-semibold tracking-tight tabular-nums mt-0.5">
+                  {formatMoney(combinedStats.totalMinor, currency)}
+                </p>
+              </div>
+              {selectedCategories.length > 0 && (
+                <div className="text-right tabular-nums">
+                  <span className="block text-xs font-semibold">
+                    {combinedStats.sharePercent}%
+                  </span>
+                  <span
+                    className="block text-[11px]"
+                    style={{ color: "var(--ink-secondary)" }}
+                  >
+                    of period ({combinedStats.expenseCount})
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Combined Stacked Bar Chart */}
+            <div className="h-44 w-full">
+              {selectedCategories.length === 0 ? (
+                <div
+                  className="h-full flex items-center justify-center text-xs rounded-xl border px-4 text-center"
+                  style={{
+                    backgroundColor: "var(--bg-subtle)",
+                    borderColor: "var(--border-rule)",
+                    color: "var(--ink-secondary)",
+                  }}
+                >
+                  Tap one or more categories above to plot their combined
+                  spending.
+                </div>
+              ) : hasCombinedActivity ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={combinedChartData}
+                    margin={{ top: 6, right: 4, left: -16, bottom: 0 }}
+                  >
+                    <XAxis
+                      dataKey="label"
+                      tickLine={false}
+                      axisLine={false}
+                      interval={period === "monthly" ? 5 : 0}
+                      tick={{ fontSize: 11, fill: "var(--ink-secondary)" }}
+                    />
+                    <YAxis
+                      tickLine={false}
+                      axisLine={false}
+                      tickFormatter={(val: number) =>
+                        val === 0 ? "0" : formatCompactMoney(val, currency)
+                      }
+                      tick={{ fontSize: 10, fill: "var(--ink-secondary)" }}
+                    />
+                    <Tooltip
+                      cursor={{ fill: "var(--bg-subtle)" }}
+                      contentStyle={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-rule)",
+                        borderRadius: "10px",
+                        fontSize: "12px",
+                      }}
+                      formatter={(value: number, name: string) => {
+                        const catId = Number(name.replace("cat_", ""));
+                        const catObj = categories.find((c) => c.id === catId);
+                        return [
+                          formatMoney(value, currency),
+                          catObj?.name ?? name,
+                        ];
+                      }}
+                      labelFormatter={(_, payload) => {
+                        const row = payload?.[0]?.payload;
+                        if (!row) return "";
+                        return `${row.date} · Combined ${formatMoney(Number(row.combinedTotal ?? 0), currency)}`;
+                      }}
+                    />
+                    {selectedCategories.map((cat) => (
+                      <Bar
+                        key={cat.id}
+                        stackId="combined"
+                        dataKey={`cat_${cat.id}`}
+                        fill={cat.color}
+                        radius={[3, 3, 0, 0]}
+                      />
+                    ))}
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div
+                  className="h-full flex items-center justify-center text-xs rounded-xl border px-4 text-center"
+                  style={{
+                    backgroundColor: "var(--bg-subtle)",
+                    borderColor: "var(--border-rule)",
+                    color: "var(--ink-secondary)",
+                  }}
+                >
+                  No spending recorded for the selected{" "}
+                  {selectedCategories.length === 1 ? "category" : "categories"}{" "}
+                  in this window.
                 </div>
               )}
             </div>

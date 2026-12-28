@@ -63,7 +63,13 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-full flex flex-col justify-between px-4 py-3 max-w-md mx-auto">
+    <div
+      className="min-h-full flex flex-col justify-between px-5 pb-4 max-w-md mx-auto"
+      style={{
+        paddingTop: "calc(env(safe-area-inset-top, 0px) + 1.75rem)",
+        paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 1rem)",
+      }}
+    >
       {showSplash && <StartupSplash onComplete={handleSplashComplete} />}
 
       <TopNavigation
@@ -126,6 +132,7 @@ export default function App() {
             {route === "analytics" ? (
               <Analytics
                 currency={data.settings.currency}
+                categories={data.categories}
                 recentExpenses={data.recentExpenses}
                 onDataChanged={refreshData}
               />

@@ -57,6 +57,7 @@ export interface TrendPoint {
   date: string;
   label: string;
   totalMinor: number;
+  byCategory: Record<string, number>;
 }
 
 export interface AnalyticsData {
